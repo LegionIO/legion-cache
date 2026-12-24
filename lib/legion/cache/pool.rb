@@ -2,6 +2,7 @@
 
 require 'connection_pool'
 require 'concurrent'
+require 'redis-clustering'
 require 'timeout'
 require 'socket'
 require 'legion/logging/helper'

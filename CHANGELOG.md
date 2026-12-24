@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-24
+
+### Fixed
+- Load the Redis Cluster error types before classifying connection errors. A cold Memcached or standalone Redis failure can now follow normal fallback and shutdown handling.
+
 ## [1.4.3] - 2026-10-29
 
 ### Fixed

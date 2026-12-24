@@ -59,7 +59,6 @@ module Legion
         options = { username: username, password: password, db: db, timeout: @timeout || 5,
                     reconnect_attempts: reconnect_attempts }.compact
         if nodes.any?
-          require 'redis-clustering'
           raise ArgumentError, 'Redis Cluster only supports database 0' unless db.nil? || db.to_i.zero?
 
           options.merge!(redis_tls_options(port: resolve_primary_port(cluster: nodes)))
