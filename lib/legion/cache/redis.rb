@@ -117,7 +117,8 @@ module Legion
         effective_ttl = redis_ttl(ttl)
         serialized = serialize_value(value)
         args = effective_ttl ? { ex: effective_ttl } : {}
-        result = client.with { |conn| conn.set(redis_key(key), serialized, nx: true, **args) == 'OK' }
+        reply = client.with { |conn| conn.set(redis_key(key), serialized, nx: true, **args) }
+        result = [true, 'OK'].include?(reply)
         log.debug { "[cache] SET_NX #{key} ttl=#{effective_ttl.inspect} result=#{result}" }
         result
       rescue StandardError => e

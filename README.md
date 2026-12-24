@@ -2,7 +2,7 @@
 
 Caching wrapper for the [LegionIO](https://github.com/LegionIO/LegionIO) framework. Provides a consistent interface for Memcached (via `dalli`) and Redis (via `redis` gem) with connection pooling. Driver selection is config-driven.
 
-**Version**: 1.4.3
+**Version**: 1.4.5
 
 ## Installation
 
@@ -38,6 +38,12 @@ Legion::Cache.flush
 
 Legion::Cache.shutdown
 ```
+
+`set_nx` runs synchronously and returns `true` when it inserts a new key.
+A duplicate returns `false` and leaves the existing value and expiry intact.
+The cache facade also returns `false` when no backend is available.
+The Redis adapter recognizes both Boolean and raw replies for this operation.
+Ordinary `set` and `set_sync` calls keep their existing write behavior.
 
 ### Asynchronous Writes
 

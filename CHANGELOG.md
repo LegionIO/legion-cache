@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.4.5] - 2026-12-24
+
+### Fixed
+- Redis `set_nx` now reports a successful insertion for both Boolean `true` and raw `OK` replies. Duplicate writes still return `false` and preserve the existing value and expiry.
+
 ## [1.4.4] - 2026-12-24
 
 ### Fixed
