@@ -269,7 +269,9 @@ module Legion
 
       def checked_mget(keys:, **)
         @store.mget(keys)
-      rescue StandardError => e
+      rescue IOError, SystemCallError, Timeout::Error, RuntimeError => e
+        raise if e.is_a?(FrozenError)
+
         handle_exception(e, level: :warn, handled: true, operation: :memory_mget)
         nil
       end

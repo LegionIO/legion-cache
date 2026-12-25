@@ -2,7 +2,7 @@
 
 Caching wrapper for the [LegionIO](https://github.com/LegionIO/LegionIO) framework. Provides a consistent interface for Memcached (via `dalli`) and Redis (via `redis` gem) with connection pooling. Driver selection is config-driven.
 
-**Version** 1.4.6
+**Version** 1.4.7
 
 ## Installation
 
@@ -96,6 +96,7 @@ helper, or `Legion::Cache.read_entries(keys: %w[index item])` in the core.
 The result includes each requested key. A missing value is `nil` and a
 stored `false` stays `false`. If the read fails, is incomplete or changes
 tiers, the whole result is `nil`. Leave prior state intact in that case.
+Programming errors propagate to the caller with their original exception.
 
 This operation checks the active tier without mixing in fallback values.
 A later call can read Local if the normal connection policy has selected it.

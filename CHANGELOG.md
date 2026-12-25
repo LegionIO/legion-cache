@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.4.7] - 2026-12-24
+
+### Fixed
+- Preserve the original exception when checked reads encounter a programming error in Memory, Redis or Memcached. Interrupted backend reads still return an unavailable batch.
+
 ## [1.4.6] - 2026-12-24
 
 ### Added
