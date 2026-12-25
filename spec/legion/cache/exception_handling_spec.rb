@@ -7,9 +7,29 @@ require 'legion/cache/memcached'
 require 'legion/cache/redis'
 
 RSpec.describe 'exception handling' do
+  shared_examples 'checked read errors' do |operation|
+    [NoMethodError, ArgumentError, TypeError, FrozenError].each do |kind|
+      it "propagates the original #{kind} from a checked read" do
+        failure = kind.new('driver bug')
+        allow(source).to receive(operation).and_raise(failure)
+        expect { reader.checked_mget(keys: ['item']) }.to raise_error(kind) { |error| expect(error).to equal(failure) }
+      end
+    end
+
+    it 'withholds a read interrupted by a backend fault' do
+      allow(source).to receive(operation).and_raise(RuntimeError, 'backend failed')
+      expect(reader.checked_mget(keys: ['item'])).to be_nil
+    end
+  end
+
   describe Legion::Cache::Memory do
     before { described_class.setup }
     after { described_class.reset! }
+
+    include_examples 'checked read errors', :mget do
+      let(:reader) { described_class }
+      let(:source) { described_class.instance_variable_get(:@store) }
+    end
 
     describe 'reads return nil on error' do
       it 'get returns nil when store raises' do
@@ -46,6 +66,11 @@ RSpec.describe 'exception handling' do
       allow(pool).to receive(:with).and_yield(dalli)
     end
 
+    include_examples 'checked read errors', :get do
+      let(:reader) { cache }
+      let(:source) { dalli }
+    end
+
     it 'get returns nil on error' do
       allow(dalli).to receive(:get).and_raise(StandardError, 'timeout')
       expect(cache.get('k')).to be_nil
@@ -71,6 +96,11 @@ RSpec.describe 'exception handling' do
       cache.instance_variable_set(:@client, pool)
       cache.instance_variable_set(:@connected, true)
       allow(pool).to receive(:with).and_yield(redis)
+    end
+
+    include_examples 'checked read errors', :mget do
+      let(:reader) { cache }
+      let(:source) { redis }
     end
 
     it 'get returns nil on error' do

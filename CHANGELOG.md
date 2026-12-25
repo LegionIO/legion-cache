@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [1.4.7] - 2026-12-24
+
+### Fixed
+- Preserve the original exception when checked reads encounter a programming error in Memory, Redis or Memcached. Interrupted backend reads still return an unavailable batch.
+
+## [1.4.6] - 2026-12-24
+
+### Added
+- Use `cache_read_entries(keys:)` in extensions or `Legion::Cache.read_entries(keys:)` in core code to distinguish a confirmed miss from an interrupted read. A complete result preserves stored `false` values and includes `nil` for missing keys. Incomplete reads and changes of tier return `nil` for the batch.
+
+### Fixed
+- Reject short Redis replies, including incomplete Redis Cluster groups, before missing entries can be mistaken for confirmed misses. Existing positional `mget` calls keep their empty-hash fallback.
+
+## [1.4.5] - 2026-12-24
+
+### Fixed
+- Redis `set_nx` now reports a successful insertion for both Boolean `true` and raw `OK` replies. Duplicate writes still return `false` and preserve the existing value and expiry.
+
+## [1.4.4] - 2026-12-24
+
+### Fixed
+- Load the Redis Cluster error types before classifying connection errors. A cold Memcached or standalone Redis failure can now follow normal fallback and shutdown handling.
+
 ## [1.4.3] - 2026-10-29
 
 ### Fixed

@@ -204,6 +204,19 @@ module Legion
         local_cache_mget(result, keys)
       end
 
+      # Read the current tier only. A complete response includes nil for
+      # confirmed misses. An incomplete read or tier transition returns nil.
+      def read_entries(keys:, **)
+        return {} if keys.empty?
+        return unless connected?
+
+        source = driver_name
+        rows = cache_operation(:checked_mget, keys: keys, failure: nil)
+        return unless connected? && driver_name == source
+
+        rows if rows.is_a?(Hash) && keys.all? { |key| rows.key?(key) }
+      end
+
       def mset(hash, ttl: nil, async: true, phi: false)
         return mset_sync(hash, ttl: ttl, phi: phi) unless async
 

@@ -43,6 +43,14 @@ RSpec.describe Legion::Cache::Redis, 'namespaces and cluster operations' do
     expect(stored).to eq('other:key' => "S\x00other")
   end
 
+  it 'rejects short responses instead of padding missing entries' do
+    allow(connection).to receive(:mget).and_return([])
+    expect(cache.checked_mget(keys: ['key'], task_id: 1)).to be_nil
+    expect(cache.mget('key')).to eq({})
+    cache.instance_variable_set(:@cluster_mode, true)
+    expect(cache.checked_mget(keys: %w[{one}:key {two}:key])).to be_nil
+  end
+
   it 'returns original mget keys while grouping fully qualified cluster keys' do
     cache.instance_variable_set(:@cluster_mode, true)
     cache.mset({ '{one}:a' => 'first', '{two}:b' => { value: 2 } })

@@ -43,6 +43,48 @@ RSpec.describe 'Redis cached Ruby values' do
     expect(cache.get('key')).to eq("J\x00not-json")
   end
 
+  describe '#set_nx' do
+    it 'recognizes the boolean replies decoded by redis-rb for conditional SET' do
+      replies = ['OK', nil]
+      connection = Object.new.extend(Redis::Commands::Strings)
+      connection.define_singleton_method(:send_command) { |_command, &decode| decode.call(replies.shift) }
+      allow(pool).to receive(:with).and_yield(connection)
+
+      expect(cache.set_nx('claim', 'first')).to be(true)
+      expect(cache.set_nx('claim', 'second')).to be(false)
+    end
+
+    it 'accepts raw OK and nil replies while preserving the first value and expiry' do
+      expect(cache.set_nx('claim', 'first', ttl: 45)).to be(true)
+      expect(cache.set_nx('claim', 'second', ttl: 5)).to be(false)
+      expect(cache.get('claim')).to eq('first')
+      expect(expirations).to eq('app:claim' => 45)
+    end
+
+    it 'does not report an unconfirmed write as a successful insertion' do
+      allow(redis).to receive(:set).and_return('QUEUED')
+      expect(cache.set_nx('claim', 'first')).to be(false)
+    end
+
+    it 'propagates the original connection failure and marks the backend disconnected' do
+      cache.instance_variable_set(:@connected, Concurrent::AtomicBoolean.new(true))
+      error = Redis::ConnectionError.new('offline')
+      allow(redis).to receive(:set).and_raise(error)
+
+      expect { cache.set_nx('claim', 'first') }.to raise_error(Redis::ConnectionError) { |raised| expect(raised).to equal(error) }
+      expect(cache.connected?).to be(false)
+    end
+
+    it 'propagates a command error without marking a healthy backend disconnected' do
+      cache.instance_variable_set(:@connected, Concurrent::AtomicBoolean.new(true))
+      error = Redis::CommandError.new('invalid expire time')
+      allow(redis).to receive(:set).and_raise(error)
+
+      expect { cache.set_nx('claim', 'first') }.to raise_error(Redis::CommandError) { |raised| expect(raised).to equal(error) }
+      expect(cache.connected?).to be(true)
+    end
+  end
+
   it 'writes zero TTL values without expiry and rejects negative TTL' do
     cache.set('regular', 'value', ttl: 0)
     expect(cache.set_nx('conditional', 'value', ttl: 0)).to be(true)
