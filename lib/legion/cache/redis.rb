@@ -227,7 +227,7 @@ module Legion
         result = keys.zip(values.map { |value| deserialize_value(value) }).to_h
         log.debug { "[cache] MGET keys=#{keys.size}" }
         result
-      rescue IOError, SystemCallError, Timeout::Error, SocketError, OpenSSL::SSL::SSLError, ::Redis::BaseError, ::RedisClient::Error, RuntimeError => e
+      rescue IOError, SystemCallError, SocketError, OpenSSL::SSL::SSLError, ::Redis::BaseError, ::RedisClient::Error, RuntimeError => e
         raise if e.is_a?(FrozenError)
 
         cache_backend_failed(e)

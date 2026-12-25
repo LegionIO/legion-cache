@@ -176,7 +176,7 @@ module Legion
         return {} if keys.empty?
 
         client.with { |conn| keys.to_h { |key| [key, conn.get(key)] } }
-      rescue IOError, SystemCallError, Timeout::Error, SocketError, OpenSSL::SSL::SSLError, RuntimeError => e
+      rescue IOError, SystemCallError, SocketError, OpenSSL::SSL::SSLError, RuntimeError => e
         raise if e.is_a?(FrozenError)
 
         cache_backend_failed(e)
