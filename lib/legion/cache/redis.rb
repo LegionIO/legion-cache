@@ -208,7 +208,10 @@ module Legion
       end
 
       def mget(*keys)
-        keys = keys.flatten
+        checked_mget(keys: keys.flatten) || {}
+      end
+
+      def checked_mget(keys:, **)
         return {} if keys.empty?
 
         qualified = keys.map { |key| redis_key(key) }
@@ -219,13 +222,15 @@ module Legion
             conn.mget(*qualified)
           end
         end
+        return unless values.is_a?(Array) && values.length == keys.size
+
         result = keys.zip(values.map { |value| deserialize_value(value) }).to_h
         log.debug { "[cache] MGET keys=#{keys.size}" }
         result
       rescue StandardError => e
         cache_backend_failed(e)
         handle_exception(e, level: :warn, handled: true, operation: :redis_mget, key_count: keys.size)
-        {}
+        nil
       end
 
       def mset(hash, ttl: nil, **)
@@ -289,6 +294,8 @@ module Legion
         result = {}
         groups.each_value do |group_keys|
           values = conn.mget(*group_keys)
+          raise IOError, 'Incomplete Redis cluster batch' unless values.is_a?(Array) && values.length == group_keys.size
+
           group_keys.zip(values).each { |k, v| result[k] = v }
         end
         result

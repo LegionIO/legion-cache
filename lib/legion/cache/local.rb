@@ -122,6 +122,10 @@ module Legion
           keys.flatten.to_h { |key| [key, get(key)] }
         end
 
+        def checked_mget(keys:, **)
+          local_operation(:checked_mget, keys: keys, failure: nil)
+        end
+
         def mset(hash, ttl: nil, async: true, phi: false, **)
           return false unless enabled?
 

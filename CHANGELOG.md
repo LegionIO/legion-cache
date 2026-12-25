@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.4.6] - 2026-12-24
+
+### Added
+- Use `cache_read_entries(keys:)` in extensions or `Legion::Cache.read_entries(keys:)` in core code to distinguish a confirmed miss from an interrupted read. A complete result preserves stored `false` values and includes `nil` for missing keys. Incomplete reads and changes of tier return `nil` for the batch.
+
+### Fixed
+- Reject short Redis replies, including incomplete Redis Cluster groups, before missing entries can be mistaken for confirmed misses. Existing positional `mget` calls keep their empty-hash fallback.
+
 ## [1.4.5] - 2026-12-24
 
 ### Fixed

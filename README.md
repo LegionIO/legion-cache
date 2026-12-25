@@ -2,7 +2,7 @@
 
 Caching wrapper for the [LegionIO](https://github.com/LegionIO/LegionIO) framework. Provides a consistent interface for Memcached (via `dalli`) and Redis (via `redis` gem) with connection pooling. Driver selection is config-driven.
 
-**Version**: 1.4.5
+**Version** 1.4.6
 
 ## Installation
 
@@ -89,6 +89,18 @@ setup or a later operation fails with a connection error, the operation is
 retried against Local when `failback_to_local` is enabled. Background
 reconnection returns traffic to shared only after a successful health check.
 Setting `reconnect.enabled` to `false` disables that worker.
+
+When a decision depends on proving that an entry is missing, use
+`cache_read_entries(keys: %w[:index :item])` from the extension's Cache
+helper, or `Legion::Cache.read_entries(keys: %w[index item])` in the core.
+The result includes each requested key. A missing value is `nil` and a
+stored `false` stays `false`. If the read fails, is incomplete or changes
+tiers, the whole result is `nil`. Leave prior state intact in that case.
+
+This operation checks the active tier without mixing in fallback values.
+A later call can read Local if the normal connection policy has selected it.
+Memcached reads one entry at a time within one pool checkout. Redis groups
+keys by slot. A successful read does not reserve those keys for a later write.
 
 Setting `cache.enabled` to `false` disables shared connectivity but leaves a
 healthy, enabled Local cache available through the facade. Set

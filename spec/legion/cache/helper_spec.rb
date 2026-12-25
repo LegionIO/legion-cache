@@ -138,6 +138,18 @@ RSpec.describe Legion::Cache::Helper do
       end
     end
 
+    it 'withholds an interrupted batch without hiding a surviving false value' do
+      subject.cache_set(':present', false)
+      keys = %w[:present :missing]
+      expect(subject.cache_read_entries(keys: keys)).to eq(':present' => false, ':missing' => nil)
+      allow(memory.instance_variable_get(:@store)).to receive(:mget).and_raise(IOError, 'interrupted read')
+
+      expect(subject.cache_read_entries(keys: keys)).to be_nil
+      expect(Legion::Cache::Local.checked_mget(keys: ['microsoft_teams:present'], task_id: 3)).to be_nil
+      expect(Legion::Cache.connected?).to be(true)
+      expect(subject.cache_get(':present')).to be(false)
+    end
+
     %i[cache local_cache].each do |prefix|
       context "with #{prefix} helpers" do
         it 'stores and deletes namespaced entries' do
@@ -328,6 +340,15 @@ RSpec.describe Legion::Cache::Helper do
   end
 
   # --- Issue #3: cache_mget / cache_mset ---
+
+  describe '#cache_read_entries' do
+    it 'preserves misses while using only the extension namespace' do
+      allow(Legion::Cache).to receive(:read_entries).with(keys: %w[microsoft_teams:a microsoft_teams:b])
+                                                    .and_return({ 'microsoft_teams:a' => false, 'microsoft_teams:b' => nil }, nil)
+      expect(subject.cache_read_entries(keys: %w[:a :b], task_id: 1)).to eq(':a' => false, ':b' => nil)
+      expect(subject.cache_read_entries(keys: %w[:a :b])).to be_nil
+    end
+  end
 
   describe '#cache_mget' do
     context 'with Redis backend' do
