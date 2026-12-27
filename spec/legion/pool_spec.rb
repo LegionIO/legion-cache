@@ -1,9 +1,29 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'open3'
+require 'rbconfig'
 require 'legion/cache/pool'
 
 RSpec.describe Legion::Cache::Pool do
+  it 'classifies connection errors in a fresh process before a Redis Cluster client exists' do
+    script = <<~RUBY
+      require 'legion/json'
+      require 'legion/cache'
+
+      pool = Legion::Cache::Pool
+      failure = Dalli::RingError.new('unavailable')
+      raise 'Memcached error missed' unless pool.send(:cache_connection_error?, failure)
+      raise 'application error misclassified' if pool.send(:cache_connection_error?, RuntimeError.new)
+
+      errors = Redis::Cluster::CommandErrorCollection.new({ 'node' => Redis::BaseConnectionError.new })
+      raise 'cluster error missed' unless pool.send(:cache_connection_error?, errors)
+    RUBY
+    env = { 'LEGION_DNS_BOOTSTRAP' => 'false' }
+    _, stderr, status = Open3.capture3(env, RbConfig.ruby, '-rbundler/setup', '-e', script, chdir: File.expand_path('../..', __dir__))
+    expect(status).to be_success, stderr
+  end
+
   it 'is a Module' do
     expect(described_class).to be_a(Module)
   end

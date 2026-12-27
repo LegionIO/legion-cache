@@ -170,6 +170,20 @@ module Legion
         {}
       end
 
+      # Dalli get_multi can return partial hits after an interrupted read.
+      # Use a single checkout and require a response for every requested key.
+      def checked_mget(keys:, **)
+        return {} if keys.empty?
+
+        client.with { |conn| keys.to_h { |key| [key, conn.get(key)] } }
+      rescue IOError, SystemCallError, SocketError, OpenSSL::SSL::SSLError, RuntimeError => e
+        raise if e.is_a?(FrozenError)
+
+        cache_backend_failed(e)
+        handle_exception(e, level: :warn, handled: true, operation: :memcached_read_entries, key_count: keys.size)
+        nil
+      end
+
       def mset(hash, ttl: nil, **)
         mset_sync(hash, ttl: ttl)
       end

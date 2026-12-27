@@ -82,6 +82,12 @@ module Legion
         {}
       end
 
+      def cache_read_entries(keys:, **)
+        scoped = keys.to_h { |key| [key, cache_namespace + key] }
+        rows = Legion::Cache.read_entries(keys: scoped.values)
+        scoped.transform_values { |key| rows.fetch(key) } if rows
+      end
+
       # Stores multiple key-value pairs. Accepts a Hash of { key => value }.
       # TTL follows the same resolution chain as cache_set.
       # Delegates to Legion::Cache.mset on Redis; falls back to sequential sets on Memcached.

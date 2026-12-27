@@ -59,7 +59,6 @@ module Legion
         options = { username: username, password: password, db: db, timeout: @timeout || 5,
                     reconnect_attempts: reconnect_attempts }.compact
         if nodes.any?
-          require 'redis-clustering'
           raise ArgumentError, 'Redis Cluster only supports database 0' unless db.nil? || db.to_i.zero?
 
           options.merge!(redis_tls_options(port: resolve_primary_port(cluster: nodes)))
@@ -118,7 +117,8 @@ module Legion
         effective_ttl = redis_ttl(ttl)
         serialized = serialize_value(value)
         args = effective_ttl ? { ex: effective_ttl } : {}
-        result = client.with { |conn| conn.set(redis_key(key), serialized, nx: true, **args) == 'OK' }
+        reply = client.with { |conn| conn.set(redis_key(key), serialized, nx: true, **args) }
+        result = [true, 'OK'].include?(reply)
         log.debug { "[cache] SET_NX #{key} ttl=#{effective_ttl.inspect} result=#{result}" }
         result
       rescue StandardError => e
@@ -208,7 +208,10 @@ module Legion
       end
 
       def mget(*keys)
-        keys = keys.flatten
+        checked_mget(keys: keys.flatten) || {}
+      end
+
+      def checked_mget(keys:, **)
         return {} if keys.empty?
 
         qualified = keys.map { |key| redis_key(key) }
@@ -219,13 +222,17 @@ module Legion
             conn.mget(*qualified)
           end
         end
+        return unless values.is_a?(Array) && values.length == keys.size
+
         result = keys.zip(values.map { |value| deserialize_value(value) }).to_h
         log.debug { "[cache] MGET keys=#{keys.size}" }
         result
-      rescue StandardError => e
+      rescue IOError, SystemCallError, SocketError, OpenSSL::SSL::SSLError, ::Redis::BaseError, ::RedisClient::Error, RuntimeError => e
+        raise if e.is_a?(FrozenError)
+
         cache_backend_failed(e)
         handle_exception(e, level: :warn, handled: true, operation: :redis_mget, key_count: keys.size)
-        {}
+        nil
       end
 
       def mset(hash, ttl: nil, **)
@@ -289,6 +296,8 @@ module Legion
         result = {}
         groups.each_value do |group_keys|
           values = conn.mget(*group_keys)
+          raise IOError, 'Incomplete Redis cluster batch' unless values.is_a?(Array) && values.length == group_keys.size
+
           group_keys.zip(values).each { |k, v| result[k] = v }
         end
         result

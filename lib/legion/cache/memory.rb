@@ -264,10 +264,16 @@ module Legion
       end
 
       def mget(*keys)
-        @store.mget(keys.flatten)
-      rescue StandardError => e
+        checked_mget(keys: keys.flatten) || {}
+      end
+
+      def checked_mget(keys:, **)
+        @store.mget(keys)
+      rescue IOError, SystemCallError, RuntimeError => e
+        raise if e.is_a?(FrozenError)
+
         handle_exception(e, level: :warn, handled: true, operation: :memory_mget)
-        {}
+        nil
       end
 
       def mset(hash, ttl: nil, async: true, phi: false) # rubocop:disable Lint/UnusedMethodArgument

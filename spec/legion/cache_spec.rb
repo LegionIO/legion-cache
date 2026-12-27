@@ -12,6 +12,29 @@ RSpec.describe Legion::Cache do
     described_class.setup
   end
 
+  describe '.read_entries' do
+    it 'requires named keys and accepts unrelated task context on each checked read' do
+      expect(described_class.read_entries(keys: ['one'], task_id: 1)).to eq('one' => nil)
+      expect { described_class.read_entries(['one']) }.to raise_error(ArgumentError)
+      [Legion::Cache::Memory, Legion::Cache::Local, Legion::Cache::Redis, Legion::Cache::Memcached].each do |driver|
+        expect { driver.checked_mget(['one']) }.to raise_error(ArgumentError)
+      end
+    end
+
+    it 'keeps an explicit miss distinct from false and an incomplete batch' do
+      described_class.set_sync('first', false)
+      expect(described_class.read_entries(keys: %w[first absent])).to eq('first' => false, 'absent' => nil)
+      allow(Legion::Cache::Memory).to receive(:checked_mget).and_return('first' => false)
+      expect(described_class.read_entries(keys: %w[first absent])).to be_nil
+    end
+
+    it 'rejects a suppressed Memory failure even when still connected' do
+      allow(Legion::Cache::Memory.instance_variable_get(:@store)).to receive(:mget).and_raise(IOError, 'interrupted')
+      expect(described_class.read_entries(keys: ['one'])).to be_nil
+      expect(described_class.connected?).to be(true)
+    end
+  end
+
   after do
     described_class.shutdown
     @mode ? ENV['LEGION_MODE'] = @mode : ENV.delete('LEGION_MODE')

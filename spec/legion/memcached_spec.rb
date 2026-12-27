@@ -11,6 +11,17 @@ RSpec.describe Legion::Cache::Memcached do
 
   before { cache.instance_variable_set(:@client, pool) }
 
+  describe '#checked_mget' do
+    it 'reports explicit misses and returns no partial hits after a failure' do
+      expect(dalli).not_to receive(:get_multi)
+      allow(dalli).to receive(:get).with('first').and_return('present')
+      allow(dalli).to receive(:get).with('second').and_return(nil)
+      expect(cache.checked_mget(keys: %w[first second], task_id: 1)).to eq('first' => 'present', 'second' => nil)
+      allow(dalli).to receive(:get).with('second').and_raise(RuntimeError, 'unreadable')
+      expect(cache.checked_mget(keys: %w[first second])).to be_nil
+    end
+  end
+
   describe '#fetch' do
     it 'releases the only connection before computing a nested cache miss' do
       allow(dalli).to receive(:get).with('outer').and_return(nil)

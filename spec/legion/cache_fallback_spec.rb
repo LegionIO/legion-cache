@@ -86,6 +86,21 @@ RSpec.describe 'cache backend transitions' do
     expect(Legion::Cache.get('key')).to be_nil
   end
 
+  it 'keeps checked reads on one tier and rejects a transition during a read' do
+    adapter.define_method(:checked_mget) do |keys:, **|
+      raise IOError, 'lost connection' if keys.include?('interrupt')
+
+      keys.to_h { |key| [key, nil] }
+    end
+    Legion::Cache.setup
+    Legion::Cache::Local.set_sync('key', 'local value')
+    expect(Legion::Cache.read_entries(keys: ['key'])).to eq('key' => nil)
+    expect(Legion::Cache.get('key')).to eq('local value')
+    expect(Legion::Cache.read_entries(keys: %w[key interrupt])).to be_nil
+    expect(Legion::Cache.using_local?).to be(true)
+    expect(Legion::Cache.read_entries(keys: ['key'])).to eq('key' => 'local value')
+  end
+
   it 'honors a driver notification for a handled read failure' do
     adapter.define_method(:get) do |_key|
       cache_backend_failed(IOError.new('lost connection'))
