@@ -141,7 +141,8 @@ module Legion
         [ttl, phi_max_ttl].min
       end
 
-      def set(key, value, ttl: nil, async: true, phi: false)
+      # Sequel's positional TTL must coexist with the existing keyword API.
+      def set(key, value, positional_ttl = nil, ttl: positional_ttl, async: true, phi: false) # rubocop:disable Metrics/ParameterLists
         setup unless @initialized || connected?
         return false unless connected?
 

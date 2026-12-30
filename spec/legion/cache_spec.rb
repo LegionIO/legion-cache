@@ -40,6 +40,51 @@ RSpec.describe Legion::Cache do
     @mode ? ENV['LEGION_MODE'] = @mode : ENV.delete('LEGION_MODE')
   end
 
+  describe '.set' do
+    it 'writes and expires a positional TTL through the Memory backend' do
+      store = Legion::Cache::Memory.instance_variable_get(:@store)
+      allow(store).to receive(:monotonic_now).and_return(0)
+
+      expect(described_class.set('positional', 'value', 5, async: false)).to be(true)
+      expect(described_class.get('positional')).to eq('value')
+      allow(store).to receive(:monotonic_now).and_return(5)
+      expect(described_class.get('positional')).to be_nil
+    end
+
+    it 'gives explicit keyword TTLs precedence including nil, false and zero' do
+      previous_ttl = Legion::Settings[:cache][:default_ttl]
+      Legion::Settings[:cache][:default_ttl] = 20
+      store = Legion::Cache::Memory.instance_variable_get(:@store)
+      allow(store).to receive(:monotonic_now).and_return(0)
+      { 'nil' => nil, 'false' => false, 'zero' => 0, 'keyword' => 3 }.each do |key, ttl|
+        expect(described_class.set(key, 'value', 1, ttl: ttl, async: false)).to be(true)
+      end
+
+      allow(store).to receive(:monotonic_now).and_return(2)
+      expect(described_class.mget('nil', 'false', 'zero', 'keyword').values).to eq(['value'] * 4)
+      allow(store).to receive(:monotonic_now).and_return(3)
+      expect(described_class.get('keyword')).to be_nil
+      allow(store).to receive(:monotonic_now).and_return(20)
+      expect(described_class.mget('nil', 'false', 'zero')).to eq('nil' => nil, 'false' => nil, 'zero' => 'value')
+    ensure
+      Legion::Settings[:cache][:default_ttl] = previous_ttl
+    end
+
+    it 'preserves synchronous backend failures for both TTL calling styles' do
+      allow(Legion::Cache::Memory).to receive(:set_sync).and_return(false)
+      expect(described_class.set('failed', 'value', 5, async: false)).to be(false)
+      expect(described_class.set('failed', 'value', ttl: 5, async: false)).to be(false)
+
+      allow(Legion::Cache::Memory).to receive(:set_sync).and_raise(IOError, 'write interrupted')
+      expect { described_class.set('failed', 'value', 5, async: false) }.to raise_error(IOError, 'write interrupted')
+      expect { described_class.set('failed', 'value', ttl: 5, async: false) }.to raise_error(IOError, 'write interrupted')
+    end
+
+    it 'still rejects extra positional arguments' do
+      expect { described_class.set('invalid', 'value', 5, 6) }.to raise_error(ArgumentError)
+    end
+  end
+
   it 'caches false values without recomputing them' do
     expect(described_class.fetch('key') { false }).to be(false) # rubocop:disable Style/RedundantFetchBlock
     expect(described_class.fetch('key') { raise 'unexpected recomputation' }).to be(false)
