@@ -11,5 +11,6 @@ group :test do
   gem 'rubocop-legion'
   gem 'sequel', '>= 5.70'
   gem 'simplecov'
-  gem 'sqlite3', '>= 2.0'
+  # Compile for the preview ABI while keeping stable Ruby installs unchanged.
+  gem 'sqlite3', '>= 2.0', force_ruby_platform: RUBY_VERSION.start_with?('4.1.') && RUBY_PATCHLEVEL.negative?
 end
