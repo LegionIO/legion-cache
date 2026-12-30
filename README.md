@@ -2,7 +2,7 @@
 
 Caching wrapper for the [LegionIO](https://github.com/LegionIO/LegionIO) framework. Provides a consistent interface for Memcached (via `dalli`) and Redis (via `redis` gem) with connection pooling. Driver selection is config-driven.
 
-**Version** 1.4.7
+**Version** 1.4.8
 
 ## Installation
 
@@ -44,6 +44,13 @@ A duplicate returns `false` and leaves the existing value and expiry intact.
 The cache facade also returns `false` when no backend is available.
 The Redis adapter recognizes both Boolean and raw replies for this operation.
 Ordinary `set` and `set_sync` calls keep their existing write behavior.
+
+`Legion::Cache.set` also accepts a third positional TTL in seconds for clients
+such as Sequel's native caching plugin: `Legion::Cache.set(key, value, 60)`.
+An explicit `ttl:` takes precedence over the positional TTL. As with keyword-only
+calls, `ttl: nil` and `ttl: false` use the configured default; `ttl: 0` means no
+expiry. The default remains asynchronous, and `async:` and `phi:` retain their
+existing behavior. Backend methods continue to use keyword TTLs.
 
 ### Asynchronous Writes
 

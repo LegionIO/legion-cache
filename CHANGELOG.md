@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.4.8] - 2026-12-30
+
+### Fixed
+- Accept a third positional TTL in `Legion::Cache.set` for Sequel's native caching plugin. Explicit keyword TTLs take precedence, including nil, false and zero, while asynchronous writes, backend errors and existing keyword options retain their behavior.
+
 ## [1.4.7] - 2026-12-24
 
 ### Fixed
