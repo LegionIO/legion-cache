@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.4.10] - 2026-12-31
+
+### Fixed
+- Preserve a rejected CAS callback's original exception when Redis UNWATCH fails, discard only the unsafe pooled client, and prevent Local fallback for that rejection. A clean callback abort retains its connection. Failed close cannot return the unsafe client to the pool. Require published `connection_pool >= 2.5.4` for its native per-checkout discard contract.
+
 ## [1.4.9] - 2026-12-31
 
 ### Added

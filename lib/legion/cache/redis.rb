@@ -150,7 +150,8 @@ module Legion
         args = effective_ttl ? { ex: effective_ttl } : {}
         qualified = redis_key(key)
         user_error = nil
-        client.with do |conn|
+        pool = client
+        pool.with do |conn|
           10.times do
             value = nil
             committed = conn.watch(qualified) do |watched|
@@ -159,14 +160,29 @@ module Legion
                 value = yield current
               rescue StandardError => e
                 user_error = e
-                raise
+                watched.unwatch
+                next
               end
               serialized = serialize_value(value)
               watched.multi { |transaction| transaction.set(qualified, serialized, **args) }
             end
+            raise user_error if user_error
+
             return value unless committed.nil?
           end
           raise ::Redis::CommandError, 'Redis CAS conflicted after 10 attempts'
+        rescue StandardError => e
+          if user_error && !e.equal?(user_error)
+            pool.discard_current_connection
+            begin
+              conn.close
+            rescue StandardError => close_error
+              handle_exception(close_error, level: :warn, operation: :redis_cas_close, key: key)
+            end
+            handle_exception(e, level: :warn, operation: :redis_cas_unwatch, key: key)
+            raise user_error
+          end
+          raise
         end
       rescue StandardError => e
         raise if e.equal?(user_error)

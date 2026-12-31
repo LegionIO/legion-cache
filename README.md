@@ -2,7 +2,7 @@
 
 Caching wrapper for the [LegionIO](https://github.com/LegionIO/LegionIO) framework. Provides a consistent interface for Memcached (via `dalli`) and Redis (via `redis` gem) with connection pooling. Driver selection is config-driven.
 
-**Version** 1.4.9
+**Version** 1.4.10
 
 ## Installation
 
@@ -100,6 +100,15 @@ Pass `phi: true` to apply the existing PHI retention cap. Updates are synchronou
 and return the committed value; unavailable backends retain the native `false`
 result. A committed `false` is also a valid value, so the return is not a generic
 success flag. Callback exceptions propagate unchanged.
+
+For a no-write refusal, raise a specific `StandardError` from the callback and
+handle it after the CAS call unwinds. Redis explicitly releases WATCH before
+propagating that same exception. If UNWATCH fails, Cache discards that checkout
+before pool return, even if closing it fails, and rethrows the original callback
+exception without retrying Local. A clean abort keeps its client. This requires
+`connection_pool >= 2.5.4`; both supported 2.x and 3.x retain the discard API.
+Returning the old value still performs a write and refreshes its expiry. Avoid
+nonlocal `break` or `throw`, which bypass the callback-error cleanup contract.
 
 Callbacks must be repeatable, avoid mutating the supplied value, and perform no
 I/O or nested cache calls. Redis and Memcached can retry them; Memory holds its
