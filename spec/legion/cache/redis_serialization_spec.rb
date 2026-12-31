@@ -112,6 +112,7 @@ RSpec.describe 'Redis cached Ruby values' do
 
     before do
       allow(redis).to receive(:watch).and_yield(watched)
+      allow(watched).to receive(:unwatch).and_return('OK')
       allow(watched).to receive(:get) { |key| values[key] }
       allow(transaction).to receive(:set) { |key, value, **options| staged.replace(key: key, value: value, options: options) }
       allow(watched).to receive(:multi) do |&block|
