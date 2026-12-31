@@ -2,7 +2,7 @@
 
 Caching wrapper for the [LegionIO](https://github.com/LegionIO/LegionIO) framework. Provides a consistent interface for Memcached (via `dalli`) and Redis (via `redis` gem) with connection pooling. Driver selection is config-driven.
 
-**Version** 1.4.8
+**Version** 1.4.9
 
 ## Installation
 
@@ -88,6 +88,23 @@ when no expiring entries remain; clearing or closing storage wakes and joins
 them. `Legion::Cache::Memory.setup(max_entries: 1000)` changes Memory's capacity.
 
 ## Two-Tier Cache
+
+Extensions use the injected `cache_cas` helper for native atomic updates:
+
+```ruby
+cache_cas(':counter', ttl: 60) { |current| (current || 0) + 1 }
+```
+
+The helper applies `cache_namespace` and defaults TTL through `cache_default_ttl`.
+Pass `phi: true` to apply the existing PHI retention cap. Updates are synchronous
+and return the committed value; unavailable backends retain the native `false`
+result. A committed `false` is also a valid value, so the return is not a generic
+success flag. Callback exceptions propagate unchanged.
+
+Callbacks must be repeatable, avoid mutating the supplied value, and perform no
+I/O or nested cache calls. Redis and Memcached can retry them; Memory holds its
+store mutex during the callback. Existing shared-to-Local fallback applies and
+does not provide atomicity across tiers or multiple keys.
 
 Legion::Cache supports a shared remote cache and an independent Local cache.
 Setup performs a backend health check. Every shared miss checks healthy Local

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.4.9] - 2026-12-31
+
+### Added
+- Expose native atomic cache updates through the namespaced `cache_cas` helper, with extension TTL overrides and PHI retention. Existing callback retries, return values, exception propagation and backend fallback remain unchanged.
+
 ## [1.4.8] - 2026-12-30
 
 ### Fixed

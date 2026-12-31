@@ -56,6 +56,11 @@ module Legion
         Legion::Cache.fetch(cache_namespace + key, ttl: effective_ttl, &)
       end
 
+      def cache_cas(key, ttl: nil, phi: false, **, &)
+        effective_ttl = ttl || cache_default_ttl
+        Legion::Cache.cas(cache_namespace + key, ttl: effective_ttl, phi: phi, &)
+      end
+
       def cache_exist?(key)
         !Legion::Cache.get(cache_namespace + key).nil?
       end

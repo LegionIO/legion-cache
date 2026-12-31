@@ -138,6 +138,74 @@ RSpec.describe Legion::Cache::Helper do
       end
     end
 
+    it 'atomically retains concurrent helper updates in the native store and isolates namespaces' do
+      barrier = Concurrent::CyclicBarrier.new(4)
+      workers = Array.new(4) do
+        Thread.new do
+          barrier.wait(2)
+          25.times do
+            subject.cache_cas(':counter', task_id: 1) do |current|
+              Thread.pass
+              (current || 0) + 1
+            end
+          end
+        end
+      end
+      workers.each(&:value)
+
+      expect(subject.cache_get(':counter')).to eq(100)
+      expect(custom_ttl_class.new.cache_cas(':counter') { 7 }).to eq(7)
+      expect(subject.cache_get(':counter')).to eq(100)
+      expect(Legion::Cache.get(':counter')).to be_nil
+    end
+
+    it 'applies explicit, extension-default and PHI expiry through native CAS' do
+      custom = custom_ttl_class.new
+      expect(custom.cache_cas(':default') { 'default' }).to eq('default')
+      expect(custom.cache_cas(':short', ttl: 10) { 'short' }).to eq('short')
+      expect(custom.cache_cas(':phi', ttl: 7200, phi: true) { 'sensitive' }).to eq('sensitive')
+      expect(custom.cache_cas(':ordinary', ttl: 7200) { 'ordinary' }).to eq('ordinary')
+
+      allow(memory.instance_variable_get(:@store)).to receive(:monotonic_now).and_return(now + 11)
+      expect(custom.cache_get(':short')).to be_nil
+      expect(custom.cache_get(':default')).to eq('default')
+      allow(memory.instance_variable_get(:@store)).to receive(:monotonic_now).and_return(now + 600)
+      expect(custom.cache_get(':default')).to be_nil
+      allow(memory.instance_variable_get(:@store)).to receive(:monotonic_now).and_return(now + 3600)
+      expect(custom.cache_get(':phi')).to be_nil
+      expect(custom.cache_get(':ordinary')).to eq('ordinary')
+    end
+
+    it 'preserves a failing callback exception and the previously committed value' do
+      subject.cache_cas(':accepted') { 'accepted' }
+      error = IOError.new('callback failed')
+      error.set_backtrace(['cache_callback.rb:12'])
+
+      expect { subject.cache_cas(':accepted') { raise error } }.to raise_error do |raised|
+        expect(raised).to equal(error)
+        expect(raised.backtrace).to eq(['cache_callback.rb:12'])
+      end
+      expect(subject.cache_get(':accepted')).to eq('accepted')
+      expect(Legion::Cache.connected?).to be(true)
+    end
+
+    it 'preserves native unavailability without evaluating the callback or replacing prior state' do
+      subject.cache_cas(':accepted') { 'accepted' }
+      allow(Legion::Cache).to receive(:connected?).and_return(false)
+
+      expect(subject.cache_cas(':accepted') { raise 'unexpected callback' }).to be(false)
+      expect(memory.get('microsoft_teams:accepted')).to eq('accepted')
+    end
+
+    it 'preserves a native store failure without running the callback' do
+      subject.cache_cas(':accepted') { 'accepted' }
+      error = IOError.new('store interrupted')
+      allow(memory.instance_variable_get(:@store)).to receive(:cas).and_raise(error)
+
+      expect { subject.cache_cas(':accepted') { raise 'unexpected callback' } }.to(raise_error { |raised| expect(raised).to equal(error) })
+      expect(subject.cache_get(':accepted')).to eq('accepted')
+    end
+
     it 'withholds an interrupted batch without hiding a surviving false value' do
       subject.cache_set(':present', false)
       keys = %w[:present :missing]
